@@ -61,6 +61,9 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 - [x] Phase 1: V2 reference data (factors, incentive rules), deterministic demo seeder, AI forecast, anomalies and assistant, smoke test
 - [x] Backend tests pass (205); frontend `tsc` and `npm run build` clean; `deploy/smoke.sh` passed against `localhost:5173`
 - [x] Session notes: `claude/session-2026-11-28-activity-log-seed-ai.md`
+- [x] Assistant rate limiter (20 questions per user per hour, HTTP 429) and `OpenAiCompatibleLlmClientTest` (fake provider); 211 backend tests pass
+- [ ] Real LLM key not yet added on the server
+- [ ] Assistant not yet tested against a real provider
 - [ ] Phase 2: demo design
 - [ ] Phase 3: deployment (merge `develop` into `ops/aws-deployment`, GitHub secrets (see above), domain and HTTPS (see above), deploy, live smoke)
 - [ ] Merge this branch and deploy
@@ -73,8 +76,17 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 - The Activities page change is additive only: existing behaviour, routes and the three original filters (facility, category, year) keep working.
 - Demo data is deterministic: fixed random seed `20260101`, so every run produces the same records.
 - Write or update the docs after every phase.
+- AI assistant uses a free-tier OpenAI-compatible provider (Groq or Gemini), chat completions only.
+- The LLM key lives only in `/opt/carbontrack/.env` on the server. Never in git, GitHub secrets or `VITE_` variables.
+- Assistant rate limit: 20 questions per user per hour, in memory.
 - Commit messages never mention Claude.
 - No unnecessary code. Do not add features nobody asked for.
+
+## Open items: AI key
+- [ ] Create a provider key (Groq or Gemini) and check the model name on its page
+- [ ] Test locally with the three LLM variables exported
+- [ ] Add the key on the server (see `deploy/README.md`, "Add the AI key on the server")
+- [ ] Set a usage cap in the provider console
 
 ## Standing rules
 - Stop and report after each phase. Do not start the next phase without the user's go-ahead.

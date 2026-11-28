@@ -141,7 +141,7 @@ The backend has local defaults that match the root `docker-compose.yml`, so noth
 | `JWT_EXPIRY_MINUTES` | backend | Token lifetime, for example `1440` |
 | `APP_SEED_ENABLED` | backend | `true` creates the demo company on startup. Safe to leave on: it skips when the demo admin already exists |
 | `CORS_ALLOWED_ORIGINS` | backend | Local development only, for example `http://localhost:5173`. Empty by default. Not needed in production, where one origin serves both |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | backend | Any OpenAI-compatible chat endpoint, used only by the assistant. Leave blank for rule-based (`RULES`) answers |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | backend | Any OpenAI-compatible chat endpoint, used only by the assistant. Base URL without `/chat/completions`. Leave all three blank for rule-based (`RULES`) answers |
 | `VITE_API_BASE_URL` | frontend | API base path, `/api` by default |
 | `VITE_USE_MOCKS` | frontend | `true` serves local mock data |
 
@@ -191,9 +191,33 @@ The factor values and their source editions are in `backend/src/main/resources/d
 |---|---|
 | Forecast | Linear trend on monthly totals, multiplied by a seasonal index for each calendar month. The band is the forecast ± 1.96 × the residual standard deviation. Uses complete past months only and needs at least 12 of them; otherwise the endpoint returns 400. |
 | Anomalies | Z-score of each record's quantity within its facility and category group (all years, groups of at least 6 records). Records of the requested year are flagged at an absolute z-score of 2.5 or more (MEDIUM), and marked HIGH at 3.5 or more. With few points a z-score has a hard ceiling (a single outlier among 12 points can never exceed about 3.17), so HIGH needs a longer history. |
-| Assistant | Builds a short summary of the company's data and sends it with the question to an LLM. If no API key is set or the call fails, it returns a rule-based answer from the same summary. The response says which one was used (`LLM` or `RULES`). |
+| Assistant | Answers questions about the company's own numbers. With an LLM configured it asks the model; otherwise, or if the call fails, it returns a rule-based answer built from the same summary. See below. |
 
-Endpoints: `GET /api/ai/forecast?months=6` (1 to 12, default 6), `GET /api/ai/anomalies?year=2025` (year defaults to the previous calendar year), and `POST /api/ai/assistant` with `{ "question": "..." }` (up to 500 characters). Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` to use an LLM. If they are blank, or the call fails, the assistant returns the `RULES` answer.
+Forecast and anomalies are plain statistics. They never call an LLM and need no key.
+
+Endpoints: `GET /api/ai/forecast?months=6` (1 to 12, default 6), `GET /api/ai/anomalies?year=2025` (year defaults to the previous calendar year), and `POST /api/ai/assistant` with `{ "question": "..." }`.
+
+### Assistant and the LLM
+
+The assistant uses an LLM only when `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` are all set. If any one is blank it gives rule-based answers and makes no network call. The response carries `source` (`LLM` or `RULES`), and the AI Insights page tags each answer "Answered by LLM" or "Rule-based answer".
+
+**What is sent to the provider.** The question, a fixed instruction ("answer only from the company data provided, under 150 words"), and one short summary of the caller's own company (`AssistantService.context`): the year, total tCO2e and the Scope 1, 2 and 3 split, the change against the previous year, the top category and top facility, target names with their status, the incentive tier, and the number of anomalies flagged.
+
+**What is never sent.** Other companies' data, individual activity records, user names or emails, passwords, tokens, and the API key of any other service. The summary is built from the caller's company id taken from the login token.
+
+**Limits and failure.**
+- 500 characters per question (longer returns 400).
+- 20 questions per user per hour. The 21st returns HTTP 429 with the usual error body. The counter is held in memory, so it resets when the backend restarts.
+- The call times out after 15 seconds. On a timeout, an error status or an empty reply, the backend logs a warning (no key, no question) and returns the rule-based answer instead.
+
+**Choosing a provider.** Any OpenAI-compatible chat endpoint works. Set the base URL without `/chat/completions`, because the client adds that itself. Free tiers that fit a demo:
+
+| Provider | `LLM_BASE_URL` |
+|---|---|
+| Groq | `https://api.groq.com/openai/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+
+Set `LLM_MODEL` to a model name from the provider's own page. Names and free-tier limits change, so check them there before you use one. Create the key in the provider's console and keep it out of git. Locally, export the three variables before starting the backend. On the server, see [deploy/README.md](deploy/README.md#add-the-ai-key-on-the-server).
 
 ## API overview
 

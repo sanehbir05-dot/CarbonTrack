@@ -55,6 +55,19 @@ Target: one EC2 instance (Ubuntu 24.04, t3.small), Docker Compose (`db`, `backen
    Then add a 443 server block to `nginx.conf` using `/etc/letsencrypt/live/<domain>/` and redirect port 80 to HTTPS. Renew with a weekly cron job running `certbot renew` and `docker compose exec web nginx -s reload`.
 3. Change the smoke test step in `deploy.yml` if `EC2_HOST` is not the domain (it calls `https://$EC2_HOST`). Until HTTPS works, run `bash deploy/smoke.sh http://<elastic-ip>` by hand.
 
+## Add the AI key on the server
+The assistant works without a key (rule-based answers). To use an LLM, add a provider key. Rules: the key lives only in `/opt/carbontrack/.env` (mode 600). Never put it in git, in GitHub secrets, in a `VITE_` variable, in chat or in a command you paste into a shared terminal log.
+
+1. Create a key in the provider's console (see the README "AI features" section for base URLs) and check the model name on the provider's page. Set a usage cap there if the provider offers one.
+2. Connect: `ssh -i ~/.ssh/carbontrack_ed25519 ubuntu@<elastic-ip>` then `cd /opt/carbontrack`.
+3. Edit the three lines without printing them: `nano .env`. Fill `LLM_BASE_URL=` (no `/chat/completions`), `LLM_API_KEY=` and `LLM_MODEL=`, with no quotes and no spaces. Save with Ctrl+O, Enter, Ctrl+X.
+4. Check the file without showing values: `cut -d= -f1 .env` (names only) and `stat -c %a .env` (should print 600). If it is not 600, run `chmod 600 .env`.
+5. Apply it: `docker compose -f docker-compose.prod.yml up -d backend`. This recreates the backend with the new environment. `docker compose restart` does **not** re-read `.env`. Never run `docker compose down -v`.
+6. Verify: open the AI Insights page, ask a question, and look for the tag "Answered by LLM". Then run `docker compose -f docker-compose.prod.yml logs --tail=50 backend`. A line starting "LLM call failed, using the rule-based answer" means the key, model name or base URL is wrong (the line shows the HTTP status, never the key). The page then shows "Rule-based answer".
+7. Remove the key (back to rule-based answers): empty the three lines in `.env` (or delete the key value and keep the names), then run the command in step 5 again. Revoke the key in the provider's console if it may have leaked.
+
+Each user can ask 20 questions per hour (HTTP 429 after that), which protects the free quota.
+
 ## 5. Operations
 - Never run `docker compose down -v` on the server (it deletes the database).
 - Never edit a Flyway migration that has already run. Add a new one.
