@@ -2,14 +2,18 @@ package com.carbontrack.activity;
 
 import com.carbontrack.activity.dto.ActivityDto;
 import com.carbontrack.activity.dto.ActivityRequest;
+import com.carbontrack.activity.dto.ActivitySummary;
+import com.carbontrack.activity.dto.BulkDeleteRequest;
 import com.carbontrack.activity.dto.UploadResult;
 import com.carbontrack.common.BadRequestException;
-import com.carbontrack.common.Category;
 import com.carbontrack.common.CurrentUser;
 import com.carbontrack.common.PageResponse;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Map;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,11 +34,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class ActivityController {
 
     private final ActivityService service;
+    private final ActivityReportService reports;
     private final CsvImportService csvImport;
     private final CurrentUser currentUser;
 
-    public ActivityController(ActivityService service, CsvImportService csvImport, CurrentUser currentUser) {
+    public ActivityController(ActivityService service, ActivityReportService reports, CsvImportService csvImport,
+                              CurrentUser currentUser) {
         this.service = service;
+        this.reports = reports;
         this.csvImport = csvImport;
         this.currentUser = currentUser;
     }
@@ -51,12 +58,29 @@ public class ActivityController {
     }
 
     @GetMapping
-    public PageResponse<ActivityDto> list(@RequestParam(required = false) Long facilityId,
-                                          @RequestParam(required = false) Category category,
-                                          @RequestParam(required = false) Integer year,
+    public PageResponse<ActivityDto> list(ActivityFilter filter,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "20") int size) {
-        return service.list(currentUser.companyId(), facilityId, category, year, page, size);
+        return service.list(currentUser.companyId(), filter, page, size);
+    }
+
+    /** Count and total CO2e of everything the filters match, across all pages. */
+    @GetMapping("/summary")
+    public ActivitySummary summary(ActivityFilter filter) {
+        return reports.summary(currentUser.companyId(), filter);
+    }
+
+    @GetMapping("/export")
+    public void export(ActivityFilter filter, HttpServletResponse response) throws IOException {
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"activities.csv\"");
+        reports.exportCsv(currentUser.companyId(), filter, response.getWriter());
+    }
+
+    @PostMapping("/bulk-delete")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Long> bulkDelete(@Valid @RequestBody BulkDeleteRequest req) {
+        return Map.of("deleted", service.deleteAll(currentUser.companyId(), req.ids()));
     }
 
     @PostMapping
