@@ -46,14 +46,23 @@ Target: one EC2 instance (Ubuntu 24.04, t3.small), Docker Compose (`db`, `backen
 ## 3. GitHub secrets
 `EC2_HOST` (the domain or IP), `EC2_USER` (`ubuntu`), `EC2_SSH_KEY` (a separate deploy-only key, not your personal one).
 
-## 4. Domain and HTTPS (not done yet, command untested)
-1. Register the domain in Route 53 and add an A record to the Elastic IP.
-2. With the stack running, issue a certificate:
-   ```bash
-   docker run --rm -v carbontrack_certbot-www:/var/www/certbot -v carbontrack_certbot-certs:/etc/letsencrypt certbot/certbot certonly --webroot -w /var/www/certbot -d <domain>
-   ```
-   Then add a 443 server block to `nginx.conf` using `/etc/letsencrypt/live/<domain>/` and redirect port 80 to HTTPS. Renew with a weekly cron job running `certbot renew` and `docker compose exec web nginx -s reload`.
-3. Change the smoke test step in `deploy.yml` if `EC2_HOST` is not the domain (it calls `https://$EC2_HOST`). Until HTTPS works, run `bash deploy/smoke.sh http://<elastic-ip>` by hand.
+## 4. Domain and HTTPS
+Domain: `carbont.duckdns.org` (DuckDNS, free). Its A record points at the Elastic IP `15.252.44.221`; check with `dig +short carbont.duckdns.org`. `nginx.conf` is written for this name. To use another name, replace it in `nginx.conf` (4 places) and below.
+
+`nginx.conf` listens on 443 with a certificate, so **the certificate must exist before the first deploy**, or the `web` container will not start. Issue it once, on the server, while port 80 is still free (nothing running on it):
+```bash
+cd /opt/carbontrack
+docker run --rm -p 80:80 -v carbontrack_certbot-certs:/etc/letsencrypt certbot/certbot certonly --standalone -d carbont.duckdns.org --agree-tos -m <your-email> --no-eff-email
+```
+Use the real volume name from `docker volume ls` if it is not `carbontrack_certbot-certs` (the prefix is the compose project, the folder name). The certificate lasts 90 days. Renewal uses port 80, so stop `web` first. Add this monthly cron job (certbot only renews when the certificate is within 30 days of expiry, so most runs just stop and start `web` for a few seconds):
+```bash
+0 4 1 * * cd /opt/carbontrack && docker compose -f docker-compose.prod.yml stop web; docker run --rm -p 80:80 -v carbontrack_certbot-certs:/etc/letsencrypt certbot/certbot renew >/dev/null 2>&1; docker compose -f docker-compose.prod.yml start web
+```
+Check it works once by hand with `certbot/certbot renew --dry-run` in the same `docker run` form.
+
+Set the GitHub secret `EC2_HOST` to `carbont.duckdns.org`. The deploy workflow uses it for SSH and for the final smoke test (`https://$EC2_HOST`). After deploying, run `bash deploy/smoke.sh https://carbont.duckdns.org`.
+
+Note: Let's Encrypt limits how many certificates can be issued per week for a shared parent domain such as `duckdns.org`. If issuing fails with a rate-limit message, wait and retry.
 
 ## Add the AI key on the server
 The assistant works without a key (rule-based answers). To use an LLM, add a provider key. Rules: the key lives only in `/opt/carbontrack/.env` (mode 600). Never put it in git, in GitHub secrets, in a `VITE_` variable, in chat or in a command you paste into a shared terminal log.

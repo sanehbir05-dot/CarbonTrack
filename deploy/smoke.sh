@@ -7,7 +7,12 @@ BASE="${BASE%/}"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 echo "1. health"
-curl -fsS "$BASE/api/health" | grep -q '"UP"' || fail "health not UP"
+# The backend can take a while to start on the first deploy (database setup and seeding).
+for i in $(seq 1 30); do
+  curl -fsS "$BASE/api/health" 2>/dev/null | grep -q '"UP"' && break
+  [ "$i" -eq 30 ] && fail "health not UP"
+  sleep 3
+done
 
 echo "2. login"
 TOKEN=$(curl -fsS -X POST "$BASE/api/auth/login" \
