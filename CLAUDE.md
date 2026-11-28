@@ -23,7 +23,7 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 - Domain via Route 53 with HTTPS (Let's Encrypt). No domain yet.
 - Budget: AWS free tier plus about $100 credits; estimate $22-25/month.
 - Server folder: `/opt/carbontrack` (compose file and real `.env`, never committed).
-- GitHub secrets: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`.
+- GitHub secrets (deploy uses Session Manager, not SSH; see `deploy/README.md` section 3): `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (dedicated IAM deploy user), `EC2_INSTANCE_ID`, `EC2_HOST` (`carbont.duckdns.org`, smoke test only). Not yet added: needs a repo admin.
 
 - Server access: instance launched without a key pair; Session Manager (browser terminal, `ssm-user`) works via IAM role `carbontrack-ec2-ssm`. User then asked to ALSO have SSH (multi-line paste breaks in Session Manager): add own ed25519 public key (`~/.ssh/carbontrack_ed25519`) to `/home/ubuntu/.ssh/authorized_keys` and open port 22 to My IP only. Keep Session Manager as a backup. Open question: `deploy.yml` currently deploys over SSH using `EC2_SSH_KEY`; decide later between a separate deploy-only key (port 22 open) or switching the deploy step to SSM.
 
