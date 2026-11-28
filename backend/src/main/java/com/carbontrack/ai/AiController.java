@@ -22,13 +22,15 @@ public class AiController {
     private final ForecastService forecast;
     private final AnomalyService anomalies;
     private final AssistantService assistant;
+    private final AssistantRateLimiter limiter;
     private final CurrentUser currentUser;
 
     public AiController(ForecastService forecast, AnomalyService anomalies, AssistantService assistant,
-                        CurrentUser currentUser) {
+                        AssistantRateLimiter limiter, CurrentUser currentUser) {
         this.forecast = forecast;
         this.anomalies = anomalies;
         this.assistant = assistant;
+        this.limiter = limiter;
         this.currentUser = currentUser;
     }
 
@@ -44,6 +46,7 @@ public class AiController {
 
     @PostMapping("/assistant")
     public AssistantAnswer assistant(@Valid @RequestBody AskRequest req) {
+        limiter.check(currentUser.userId());
         return assistant.ask(currentUser.companyId(), req.question());
     }
 }

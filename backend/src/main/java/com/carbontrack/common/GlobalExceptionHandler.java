@@ -90,6 +90,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, msg, req);
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<ApiError> tooManyRequests(TooManyRequestsException e, HttpServletRequest req) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, e.getMessage(), req);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> unexpected(Exception e, HttpServletRequest req) {
         log.error("Unhandled error on {}", req.getRequestURI(), e);
