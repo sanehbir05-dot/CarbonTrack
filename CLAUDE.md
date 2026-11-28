@@ -12,9 +12,10 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 
 ## Branches
 - `main`: deployable; pushing to it triggers `deploy.yml`.
-- `develop`: integration branch (README + docs only so far; no backend or frontend code yet).
-- `feature/frontend-prototype`: Saneh's frontend prototype (plain JSX, not yet merged).
-- `ops/aws-deployment`: deployment work (this branch). PR into `develop` when ready. Do not commit deployment work directly to `develop`.
+- `develop`: integration branch. It now has the backend (Spring Boot) and the frontend (React + TypeScript).
+- `feature/activity-log-seed-ai`: current work branch (log-style activity page, reference data, demo seeder, AI endpoints). Pushed; PR #6 into `develop` is open (not merged).
+- `feature/frontend-prototype`: Saneh's earlier frontend prototype (merged work now lives in `develop`).
+- `ops/aws-deployment`: deployment work. PR into `develop` was opened. It still needs `develop` merged into it before the pipeline can build the real app. Do not commit deployment work directly to `develop`.
 
 ## Deployment target (decided)
 - One AWS EC2 instance (Ubuntu 24.04, t3.small), Docker Compose with `db`, `backend`, `web` (Nginx). Only `web` publishes ports (80, 443).
@@ -28,8 +29,11 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 
 ## Known conditions
 - `deploy.yml` smoke step uses `https://$EC2_HOST`. It only works once a domain with HTTPS exists. Until then run `bash deploy/smoke.sh http://<elastic-ip>` by hand. **TODO: change the smoke step when the domain is set.**
-- `backend/` has only a Dockerfile; there is no `pom.xml` until Guransh merges. CI jobs skip when `pom.xml` or `package.json` are missing.
+- `backend/pom.xml` and `frontend/package.json` now exist on this branch, so the CI jobs in `ci.yml` actually run (they only skip when those files are missing).
+- `backend/mvnw` is now executable (mode fixed in git).
+- Local run needs `CORS_ALLOWED_ORIGINS=http://localhost:5173` (the browser sends an `Origin` header on login; with the variable empty the backend answers 403) and `JWT_ALLOW_DEV_SECRET=true` (local only, never on a server). `APP_SEED_ENABLED=true` creates the demo company. Postgres: `docker compose up -d db` (the Docker daemon must be running).
 - Frontend Dockerfile builds from the repo root: `docker build -f frontend/Dockerfile .`
+- Factor values in `backend/src/main/resources/db/migration/V2__seed_reference.sql` are approximate placeholders. Verify against CEA and DESNZ/UK Government editions before presenting numbers as real.
 - Never run `docker compose down -v` on the server. Never edit an applied Flyway migration.
 
 ## Progress
@@ -51,6 +55,42 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 - [x] Session notes folder `claude/` created, READMEs updated
 - [x] PR `ops/aws-deployment` into `develop` opened (see GitHub; do not merge without the user's go-ahead)
 - [ ] Real backend and frontend merged and deployed
+
+### Activity log, seed data and AI (branch `feature/activity-log-seed-ai`)
+- [x] Phase 0: log-style Activities page (filters, sorting, totals, detail view, CSV export, bulk delete) plus the matching API
+- [x] Phase 1: V2 reference data (factors, incentive rules), deterministic demo seeder, AI forecast, anomalies and assistant, smoke test
+- [x] Backend tests pass (205); frontend `tsc` and `npm run build` clean; `deploy/smoke.sh` passed against `localhost:5173`
+- [x] Session notes: `claude/session-2026-11-28-activity-log-seed-ai.md`
+- [x] Assistant rate limiter (20 questions per user per hour, HTTP 429) and `OpenAiCompatibleLlmClientTest` (fake provider); 211 backend tests pass
+- [ ] Real LLM key not yet added on the server
+- [x] Assistant tested locally against Groq (answered with `source: LLM`); not yet on the server
+- [x] Phase 2: demo design: `docs/DEMO.md` (script, reset steps, talking points) and `docs/templates/demo-upload-2026-11.csv` (7 good rows, 1 bad row; checked locally, then the test rows were deleted)
+- [ ] Phase 3: deployment (merge `develop` into `ops/aws-deployment`, GitHub secrets (see above), domain and HTTPS (see above), deploy, live smoke)
+- [ ] Merge this branch and deploy
+- [ ] Verify factor values against CEA and DESNZ editions
+- [ ] Review the Activities page in a browser (not yet done by a person)
+- [ ] Not done: URL-saved filters and a side drawer for record detail (detail is a modal today)
+- [ ] The API accepts a `createdBy` filter, but the page has no control for it
+
+## Decisions
+- The Activities page change is additive only: existing behaviour, routes and the three original filters (facility, category, year) keep working.
+- Demo data is deterministic: fixed random seed `20260101`, so every run produces the same records.
+- Write or update the docs after every phase.
+- AI assistant uses a free-tier OpenAI-compatible provider (Groq or Gemini), chat completions only.
+- The LLM key lives only in `/opt/carbontrack/.env` on the server. Never in git, GitHub secrets or `VITE_` variables.
+- Assistant rate limit: 20 questions per user per hour, in memory.
+- Commit messages never mention Claude.
+- No unnecessary code. Do not add features nobody asked for.
+
+## Open items: AI key
+- [ ] Create a provider key (Groq or Gemini) and check the model name on its page
+- [ ] Test locally with the three LLM variables exported
+- [ ] Add the key on the server (see `deploy/README.md`, "Add the AI key on the server")
+- [ ] Set a usage cap in the provider console
+
+## Standing rules
+- Stop and report after each phase. Do not start the next phase without the user's go-ahead.
+- Keep this file and the `claude/` session notes current.
 
 ## Values to fill in as we learn them (no secrets here)
 - AWS region: ap-south-1 (Mumbai)

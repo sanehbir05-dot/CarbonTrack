@@ -195,6 +195,9 @@
   .pill-btn.danger.solid:hover { background: #a93226; }
   .icon-btn.sm { width: 34px; height: 34px; }
   .row-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .detail-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 20px; margin: 0; }
+  .detail-list dd { margin: 2px 0 0; font-weight: 500; }
+  th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
   .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 14px; }
   .filters .field { min-width: 170px; flex: 0 1 200px; }
   .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--line); }

@@ -13,6 +13,7 @@ import com.carbontrack.activity.dto.ActivityDto;
 import com.carbontrack.activity.dto.ActivityRequest;
 import com.carbontrack.calculation.CalculationResult;
 import com.carbontrack.calculation.EmissionCalculator;
+import com.carbontrack.auth.UserRepository;
 import com.carbontrack.common.BadRequestException;
 import com.carbontrack.common.Category;
 import com.carbontrack.common.NotFoundException;
@@ -51,6 +52,7 @@ class ActivityServiceTest {
     @Mock FacilityService facilities;
     @Mock EmissionCalculator calculator;
     @Mock CompanyRepository companies;
+    @Mock UserRepository users;
 
     private ActivityService service;
     private Facility facility;
@@ -59,7 +61,7 @@ class ActivityServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ActivityService(records, facilities, calculator, companies);
+        service = new ActivityService(records, facilities, calculator, companies, users);
         facility = new Facility();
         ReflectionTestUtils.setField(facility, "id", 3L);
         facility.setCompanyId(COMPANY);
@@ -212,7 +214,7 @@ class ActivityServiceTest {
         Page<ActivityRecord> page = new PageImpl<>(List.of(r), p, 11);
         when(records.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
-        PageResponse<ActivityDto> res = service.list(COMPANY, null, null, null, 1, 5);
+        PageResponse<ActivityDto> res = service.list(COMPANY, ActivityFilter.of(null, null, null), 1, 5);
 
         assertEquals(1, res.content().size());
         assertEquals(1, res.page());
@@ -222,10 +224,25 @@ class ActivityServiceTest {
     }
 
     @Test
+    void listRejectsUnknownSortColumn() {
+        ActivityFilter f = new ActivityFilter(null, null, null, null, null, null, null, null, null, "password", "asc");
+        assertThrows(BadRequestException.class, () -> service.list(COMPANY, f, 0, 20));
+    }
+
+    @Test
+    void bulkDeleteIsLimitedAndScopedToTheCompany() {
+        when(records.deleteByCompanyIdAndIdIn(COMPANY, List.of(1L, 2L))).thenReturn(2L);
+
+        assertEquals(2, service.deleteAll(COMPANY, List.of(1L, 2L)));
+        List<Long> tooMany = java.util.stream.LongStream.rangeClosed(1, 501).boxed().toList();
+        assertThrows(BadRequestException.class, () -> service.deleteAll(COMPANY, tooMany));
+    }
+
+    @Test
     void listRejectsBadPaging() {
-        assertThrows(BadRequestException.class, () -> service.list(COMPANY, null, null, null, -1, 20));
-        assertThrows(BadRequestException.class, () -> service.list(COMPANY, null, null, null, 0, 0));
-        assertThrows(BadRequestException.class, () -> service.list(COMPANY, null, null, null, 0, 101));
+        assertThrows(BadRequestException.class, () -> service.list(COMPANY, ActivityFilter.of(null, null, null), -1, 20));
+        assertThrows(BadRequestException.class, () -> service.list(COMPANY, ActivityFilter.of(null, null, null), 0, 0));
+        assertThrows(BadRequestException.class, () -> service.list(COMPANY, ActivityFilter.of(null, null, null), 0, 101));
     }
 
     @Test

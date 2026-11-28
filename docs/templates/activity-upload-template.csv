@@ -1,0 +1,10 @@
+facilityName,category,quantity,year,month
+Example Plant,ELECTRICITY,0,2025,1
+Example Plant,DIESEL,0,2025,1
+Example Plant,PETROL,0,2025,1
+Example Plant,NATURAL_GAS,0,2025,1
+Example Plant,LPG,0,2025,1
+Example Plant,BUSINESS_TRAVEL_AIR,0,2025,1
+Example Plant,BUSINESS_TRAVEL_ROAD,0,2025,1
+Example Plant,FREIGHT_ROAD,0,2025,1
+Example Plant,WASTE_LANDFILL,0,2025,1

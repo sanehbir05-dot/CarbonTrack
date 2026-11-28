@@ -1,0 +1,11 @@
+id,category,scope,unit,value_kg_co2e_per_unit,source,region,year
+1,ELECTRICITY,SCOPE_2,kWh,0.716000,"CEA CO2 Baseline Database, grid average (2023)",IN,2023
+2,ELECTRICITY,SCOPE_2,kWh,0.727000,"CEA CO2 Baseline Database, grid average (2024)",IN,2024
+3,DIESEL,SCOPE_1,litre,2.660000,"UK DESNZ conversion factors 2023, Fuels",GLOBAL,2023
+4,PETROL,SCOPE_1,litre,2.100000,"UK DESNZ conversion factors 2023, Fuels",GLOBAL,2023
+5,NATURAL_GAS,SCOPE_1,m3,2.040000,"UK DESNZ conversion factors 2023, Fuels",GLOBAL,2023
+6,LPG,SCOPE_1,kg,2.940000,"UK DESNZ conversion factors 2023, Fuels",GLOBAL,2023
+7,BUSINESS_TRAVEL_AIR,SCOPE_3,passenger_km,0.150000,"UK DESNZ conversion factors 2023, Business travel (air)",GLOBAL,2023
+8,BUSINESS_TRAVEL_ROAD,SCOPE_3,km,0.170000,"UK DESNZ conversion factors 2023, Business travel (land)",GLOBAL,2023
+9,FREIGHT_ROAD,SCOPE_3,tonne_km,0.110000,"UK DESNZ conversion factors 2023, Freighting goods",GLOBAL,2023
+10,WASTE_LANDFILL,SCOPE_3,tonne,450.000000,"UK DESNZ conversion factors 2023, Waste disposal",GLOBAL,2023

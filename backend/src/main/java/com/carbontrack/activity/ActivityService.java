@@ -13,13 +13,17 @@ import com.carbontrack.company.Company;
 import com.carbontrack.company.CompanyRepository;
 import com.carbontrack.facility.Facility;
 import com.carbontrack.facility.FacilityService;
+import com.carbontrack.auth.User;
+import com.carbontrack.auth.UserRepository;
 import java.time.Year;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,43 +33,45 @@ public class ActivityService {
 
     static final int MIN_YEAR = 2000;
     static final int MAX_PAGE_SIZE = 100;
-    private static final Sort NEWEST_FIRST =
-            Sort.by(Sort.Order.desc("year"), Sort.Order.desc("month"), Sort.Order.desc("id"));
+    static final int MAX_BULK_DELETE = 500;
 
     private final ActivityRecordRepository records;
     private final FacilityService facilities;
     private final EmissionCalculator calculator;
     private final CompanyRepository companies;
+    private final UserRepository users;
 
     public ActivityService(ActivityRecordRepository records, FacilityService facilities,
-                           EmissionCalculator calculator, CompanyRepository companies) {
+                           EmissionCalculator calculator, CompanyRepository companies, UserRepository users) {
         this.records = records;
         this.facilities = facilities;
         this.calculator = calculator;
         this.companies = companies;
+        this.users = users;
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ActivityDto> list(Long companyId, Long facilityId, Category category, Integer year,
-                                          int page, int size) {
+    public PageResponse<ActivityDto> list(Long companyId, ActivityFilter filter, int page, int size) {
         if (page < 0) {
             throw new BadRequestException("page must be 0 or more");
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException("size must be between 1 and " + MAX_PAGE_SIZE);
         }
-        Specification<ActivityRecord> spec = (root, q, cb) -> cb.equal(root.get("companyId"), companyId);
-        if (facilityId != null) {
-            spec = spec.and((root, q, cb) -> cb.equal(root.get("facility").get("id"), facilityId));
+        if (filter.sort() != null && !ActivitySpecs.isSortable(filter.sort())) {
+            throw new BadRequestException("sort must be one of period, facility, category, scope, quantity, co2e, "
+                    + "source, created");
         }
-        if (category != null) {
-            spec = spec.and((root, q, cb) -> cb.equal(root.get("category"), category));
-        }
-        if (year != null) {
-            spec = spec.and((root, q, cb) -> cb.equal(root.get("year"), year));
-        }
-        Page<ActivityRecord> result = records.findAll(spec, PageRequest.of(page, size, NEWEST_FIRST));
-        return PageResponse.from(result, ActivityDto::from);
+        Page<ActivityRecord> result = records.findAll(ActivitySpecs.matching(companyId, filter),
+                PageRequest.of(page, size, ActivitySpecs.sort(filter)));
+        Map<Long, String> names = creatorNames(result.getContent());
+        return PageResponse.from(result, r -> ActivityDto.from(r, names.get(r.getCreatedBy())));
+    }
+
+    private Map<Long, String> creatorNames(List<ActivityRecord> rows) {
+        Set<Long> ids = rows.stream().map(ActivityRecord::getCreatedBy).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return users.findAllById(ids).stream().collect(Collectors.toMap(User::getId, User::getName));
     }
 
     @Transactional
@@ -114,6 +120,15 @@ public class ActivityService {
     @Transactional
     public void delete(Long companyId, Long id) {
         records.delete(find(companyId, id));
+    }
+
+    /** Deletes the given records that belong to the company and returns how many were removed. */
+    @Transactional
+    public long deleteAll(Long companyId, List<Long> ids) {
+        if (ids.size() > MAX_BULK_DELETE) {
+            throw new BadRequestException("Select at most " + MAX_BULK_DELETE + " records at a time");
+        }
+        return records.deleteByCompanyIdAndIdIn(companyId, ids);
     }
 
     private ActivityRecord find(Long companyId, Long id) {

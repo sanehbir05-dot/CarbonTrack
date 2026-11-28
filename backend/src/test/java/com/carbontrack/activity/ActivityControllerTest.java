@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.carbontrack.activity.dto.ActivityDto;
@@ -47,6 +48,7 @@ class ActivityControllerTest {
     @Autowired JwtService jwt;
     @MockitoBean ActivityService service;
     @MockitoBean CsvImportService csvImport;
+    @MockitoBean ActivityReportService reports;
 
     private static MockMultipartFile csv(String content) {
         return new MockMultipartFile("file", "data.csv", "text/csv", content.getBytes(StandardCharsets.UTF_8));
@@ -111,7 +113,7 @@ class ActivityControllerTest {
     private static ActivityDto dto() {
         return new ActivityDto(1L, 3L, "Pune Plant", Category.ELECTRICITY, Scope.SCOPE_2, new BigDecimal("1000"),
                 "kWh", 2025, 5, new BigDecimal("710.000"), 11L, new BigDecimal("0.710000"), "CEA",
-                RecordSource.MANUAL, Instant.parse("2026-01-01T00:00:00Z"));
+                RecordSource.MANUAL, Instant.parse("2026-01-01T00:00:00Z"), "Manit");
     }
 
     @Test
@@ -184,7 +186,7 @@ class ActivityControllerTest {
 
     @Test
     void listPassesFiltersAndDefaultsAndReturnsPagedShape() throws Exception {
-        when(service.list(42L, 3L, Category.DIESEL, 2025, 0, 20))
+        when(service.list(42L, ActivityFilter.of(3L, Category.DIESEL, 2025), 0, 20))
             .thenReturn(new PageResponse<>(List.of(dto()), 0, 20, 1, 1));
 
         mvc.perform(get("/api/activities?facilityId=3&category=DIESEL&year=2025")
@@ -195,6 +197,49 @@ class ActivityControllerTest {
             .andExpect(jsonPath("$.size").value(20))
             .andExpect(jsonPath("$.totalElements").value(1))
             .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void listPassesNewFiltersAndSort() throws Exception {
+        when(service.list(42L, new ActivityFilter(null, null, null, Scope.SCOPE_2, RecordSource.CSV,
+                java.time.YearMonth.of(2025, 3), java.time.YearMonth.of(2025, 9), null, "pune", "co2e", "asc"), 0, 50))
+            .thenReturn(new PageResponse<>(List.of(dto()), 0, 50, 1, 1));
+
+        mvc.perform(get("/api/activities?scope=SCOPE_2&source=CSV&from=2025-03&to=2025-09&q=pune&sort=co2e&dir=asc&size=50")
+                .header("Authorization", bearer(Role.ANALYST)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].createdByName").value("Manit"));
+    }
+
+    @Test
+    void summaryReturnsCountAndTotal() throws Exception {
+        when(reports.summary(42L, ActivityFilter.of(null, null, 2025)))
+            .thenReturn(new com.carbontrack.activity.dto.ActivitySummary(4, new BigDecimal("12.500")));
+
+        mvc.perform(get("/api/activities/summary?year=2025").header("Authorization", bearer(Role.ANALYST)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.count").value(4))
+            .andExpect(jsonPath("$.totalCo2eKg").value(12.5));
+    }
+
+    @Test
+    void exportIsCsvAttachment() throws Exception {
+        mvc.perform(get("/api/activities/export").header("Authorization", bearer(Role.ANALYST)))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("activities.csv")));
+    }
+
+    @Test
+    void bulkDeleteIsAdminOnly() throws Exception {
+        when(service.deleteAll(42L, List.of(1L, 2L))).thenReturn(2L);
+
+        mvc.perform(post("/api/activities/bulk-delete").header("Authorization", bearer(Role.ANALYST))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1,2]}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/activities/bulk-delete").header("Authorization", bearer(Role.ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1,2]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.deleted").value(2));
     }
 
     @Test

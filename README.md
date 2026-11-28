@@ -22,7 +22,7 @@ It follows the GHG Protocol: Scope 1 (direct fuel use), Scope 2 (purchased elect
 
 - **Multi-tenant auth:** register a company, log in with JWT, and see only your own company's data. Two roles: ADMIN and ANALYST.
 - **Facilities:** manage offices, plants, warehouses, and data centres.
-- **Activity records:** add, filter, and delete monthly records. CO2e is calculated on save, and each record keeps the factor it used.
+- **Activity records:** add, edit, and delete monthly records, or upload them as CSV. CO2e is calculated on save, and each record keeps the factor it used. The Activities page is a log: filter by facility, category, year, scope, entry source, period range and a facility-name search; sort by column; see the count and total CO2e of everything the filters match; open a record to see its calculation; export the filtered list to CSV; and bulk delete (ADMIN only).
 - **Dashboard:** KPI cards, monthly trend by scope, split by category, split by facility, and change against the previous year.
 - **Targets:** set a reduction target against a baseline year and see progress and status (ACHIEVED, ON_TRACK, AT_RISK).
 - **Green incentives (simulated):** a tier (BRONZE, SILVER, GOLD) based on the reduction against the baseline year, with the gap to the next tier.
@@ -30,7 +30,7 @@ It follows the GHG Protocol: Scope 1 (direct fuel use), Scope 2 (purchased elect
   - Forecast of the next 1 to 12 months, with a confidence band
   - Anomaly detection on activity records
   - Assistant that answers questions from the company's own data
-- **Seeded demo data:** one company, four facilities, and monthly data from January 2023 to October 2026.
+- **Seeded demo data:** one company, four facilities, a reduction target, and 874 monthly records from January 2023 to October 2026 (see [Demo data](#demo-data)).
 
 ## Architecture
 
@@ -77,7 +77,7 @@ carbontrack/
 │  │  ├─ incentive/     incentive rules and status
 │  │  ├─ ai/            forecast, anomalies, assistant
 │  │  └─ seed/          demo data seeder
-│  ├─ src/main/resources/db/migration/   Flyway migrations
+│  ├─ src/main/resources/db/migration/   Flyway migrations (V1 schema, V2 reference data)
 │  └─ Dockerfile
 ├─ frontend/
 │  ├─ src/              api, auth, components, pages, utils, mocks
@@ -87,12 +87,12 @@ carbontrack/
 ├─ CLAUDE.md            standing instructions and progress checklist for Claude Code
 ├─ docker-compose.yml   local Postgres
 ├─ .github/workflows/   ci.yml, deploy.yml
-└─ docs/                team briefs and the shared API contract
+└─ docs/                team briefs, the shared API contract, templates/
 ```
 
 ## Run locally
 
-**You need:** Java 21, Node.js 20 or later, Docker.
+**You need:** Java 21, Node.js 20 or later, Docker (the Docker daemon must be running).
 
 1. **Clone the repo**
    ```bash
@@ -102,25 +102,29 @@ carbontrack/
 
 2. **Start Postgres**
    ```bash
-   docker compose up -d
+   docker compose up -d db
    ```
 
 3. **Start the backend**
    ```bash
    cd backend
-   JWT_ALLOW_DEV_SECRET=true ./mvnw spring-boot:run
+   JWT_ALLOW_DEV_SECRET=true APP_SEED_ENABLED=true CORS_ALLOWED_ORIGINS=http://localhost:5173 ./mvnw spring-boot:run
    ```
-   The backend refuses to start with the built-in development JWT secret unless you either set `JWT_SECRET` or, for local use only, set `JWT_ALLOW_DEV_SECRET=true` as above. Flyway creates the schema and reference data. The seeder creates the demo company on the first run. The API is at `http://localhost:8080/api` and Swagger UI is at `http://localhost:8080/swagger-ui.html`.
+   - `JWT_ALLOW_DEV_SECRET=true` is for local use only. The backend refuses to start with the built-in development JWT secret unless you either set `JWT_SECRET` or set this flag.
+   - `APP_SEED_ENABLED=true` creates the demo company (see [Demo data](#demo-data)). It does nothing if the demo company already exists.
+   - `CORS_ALLOWED_ORIGINS=http://localhost:5173` lets the browser call the API. A browser login sends an `Origin` header, and with this variable empty the backend rejects it with 403.
+
+   Flyway creates the schema and reference data. The API is at `http://localhost:8080/api` and Swagger UI is at `http://localhost:8080/swagger-ui.html`.
 
 4. **Start the frontend**
    ```bash
    cd frontend
-   npm install
+   npm ci
    npm run dev
    ```
    Open `http://localhost:5173`. The dev server proxies `/api` to the backend.
 
-5. **Log in** with a demo account from the table at the top.
+5. **Log in** with a demo account from the table at the top (`demo@carbontrack.in` or `analyst@carbontrack.in`, password `Demo@1234`).
 
 To work on the frontend without the backend, set `VITE_USE_MOCKS=true` in `frontend/.env.local`.
 
@@ -135,9 +139,9 @@ The backend has local defaults that match the root `docker-compose.yml`, so noth
 | `JWT_SECRET` | backend | Signing key, 64 or more random characters. Required outside local development |
 | `JWT_ALLOW_DEV_SECRET` | backend | Local development only. `true` allows the built-in development secret when `JWT_SECRET` is not set. Never set it on a server |
 | `JWT_EXPIRY_MINUTES` | backend | Token lifetime, for example `1440` |
-| `APP_SEED_ENABLED` | backend | `true` creates the demo company on startup |
-| `CORS_ALLOWED_ORIGINS` | backend | Local development only, for example `http://localhost:5173` |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | backend | Any OpenAI-compatible chat endpoint. Leave blank for rule-based answers. |
+| `APP_SEED_ENABLED` | backend | `true` creates the demo company on startup. Safe to leave on: it skips when the demo admin already exists |
+| `CORS_ALLOWED_ORIGINS` | backend | Local development only, for example `http://localhost:5173`. Empty by default. Not needed in production, where one origin serves both |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | backend | Any OpenAI-compatible chat endpoint, used only by the assistant. Base URL without `/chat/completions`. Leave all three blank for rule-based (`RULES`) answers |
 | `VITE_API_BASE_URL` | frontend | API base path, `/api` by default |
 | `VITE_USE_MOCKS` | frontend | `true` serves local mock data |
 
@@ -177,15 +181,43 @@ co2eKg = quantity × emission factor (kg CO2e per unit)
 | Fuel, travel, freight, and waste factors | [UK Government GHG Conversion Factors for Company Reporting](https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting) |
 | Company activity data | Generated by `seed/DemoDataSeeder` with a fixed random seed. It is not real company data. |
 
-The factor values and their source editions are in `backend/src/main/resources/db/migration/` and are shown in the app through `GET /api/factors`. The UK factors are used as a general reference for categories where no India-specific factor is loaded.
+The factor values and their source editions are in `backend/src/main/resources/db/migration/V2__seed_reference.sql` (together with the incentive rules) and are shown in the app through `GET /api/factors`. The UK factors are used as a general reference for categories where no India-specific factor is loaded.
+
+> **The factor values in `V2__seed_reference.sql` are approximate placeholders and have not yet been verified** against the CEA and UK Government (DESNZ) editions they cite. Verify each one before presenting the numbers as real. Because applied Flyway migrations must not be edited, corrections need a new migration.
 
 ## AI features
 
 | Feature | Method |
 |---|---|
-| Forecast | Linear trend on monthly totals, multiplied by a seasonal index for each calendar month. The band is the forecast ± 1.96 × the residual standard deviation. Needs at least 12 months of history. |
-| Anomalies | Z-score of each record's quantity within its facility and category group. A record is flagged at an absolute z-score of 2.5 or more, and marked HIGH at 3.5 or more. |
-| Assistant | Builds a short summary of the company's data and sends it with the question to an LLM. If no API key is set or the call fails, it returns a rule-based answer from the same summary. The response says which one was used. |
+| Forecast | Linear trend on monthly totals, multiplied by a seasonal index for each calendar month. The band is the forecast ± 1.96 × the residual standard deviation. Uses complete past months only and needs at least 12 of them; otherwise the endpoint returns 400. |
+| Anomalies | Z-score of each record's quantity within its facility and category group (all years, groups of at least 6 records). Records of the requested year are flagged at an absolute z-score of 2.5 or more (MEDIUM), and marked HIGH at 3.5 or more. With few points a z-score has a hard ceiling (a single outlier among 12 points can never exceed about 3.17), so HIGH needs a longer history. |
+| Assistant | Answers questions about the company's own numbers. With an LLM configured it asks the model; otherwise, or if the call fails, it returns a rule-based answer built from the same summary. See below. |
+
+Forecast and anomalies are plain statistics. They never call an LLM and need no key.
+
+Endpoints: `GET /api/ai/forecast?months=6` (1 to 12, default 6), `GET /api/ai/anomalies?year=2025` (year defaults to the previous calendar year), and `POST /api/ai/assistant` with `{ "question": "..." }`.
+
+### Assistant and the LLM
+
+The assistant uses an LLM only when `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` are all set. If any one is blank it gives rule-based answers and makes no network call. The response carries `source` (`LLM` or `RULES`), and the AI Insights page tags each answer "Answered by LLM" or "Rule-based answer".
+
+**What is sent to the provider.** The question, a fixed instruction ("answer only from the company data provided, under 150 words"), and one short summary of the caller's own company (`AssistantService.context`): the year, total tCO2e and the Scope 1, 2 and 3 split, the change against the previous year, the top category and top facility, target names with their status, the incentive tier, and the number of anomalies flagged.
+
+**What is never sent.** Other companies' data, individual activity records, user names or emails, passwords, tokens, and the API key of any other service. The summary is built from the caller's company id taken from the login token.
+
+**Limits and failure.**
+- 500 characters per question (longer returns 400).
+- 20 questions per user per hour. The 21st returns HTTP 429 with the usual error body. The counter is held in memory, so it resets when the backend restarts.
+- The call times out after 15 seconds. On a timeout, an error status or an empty reply, the backend logs a warning (no key, no question) and returns the rule-based answer instead.
+
+**Choosing a provider.** Any OpenAI-compatible chat endpoint works. Set the base URL without `/chat/completions`, because the client adds that itself. Free tiers that fit a demo:
+
+| Provider | `LLM_BASE_URL` |
+|---|---|
+| Groq | `https://api.groq.com/openai/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+
+Set `LLM_MODEL` to a model name from the provider's own page. Names and free-tier limits change, so check them there before you use one. Create the key in the provider's console and keep it out of git. Locally, export the three variables before starting the backend. On the server, see [deploy/README.md](deploy/README.md#add-the-ai-key-on-the-server).
 
 ## API overview
 
@@ -197,22 +229,50 @@ Base path `/api`. Send `Authorization: Bearer <token>` on every route except reg
 | Auth | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
 | Facilities | `GET, POST /facilities`, `PUT, DELETE /facilities/{id}` |
 | Emission factors | `GET /factors` |
-| Activities | `GET, POST /activities`, `PUT, DELETE /activities/{id}`, `POST /activities/upload` (CSV) |
+| Activities | `GET, POST /activities`, `PUT, DELETE /activities/{id}`, `POST /activities/upload` (CSV), `GET /activities/summary`, `GET /activities/export`, `POST /activities/bulk-delete` |
 | Reduction actions | `GET, POST /actions` |
 | Dashboard | `GET /dashboard/years`, `/summary`, `/monthly`, `/by-category`, `/by-facility` |
 | Targets | `GET, POST /targets`, `DELETE /targets/{id}` |
 | Incentives | `GET /incentives/rules`, `GET /incentives/status` |
 | AI | `GET /ai/forecast`, `GET /ai/anomalies`, `POST /ai/assistant` |
 
-**CSV upload.** `POST /activities/upload` takes a multipart `file` with the header `facilityName,category,quantity,year,month` (any column order, up to 2000 rows and 2 MB). Facilities are matched by name within your company. Each row is saved on its own, so one bad row does not block the others. The response is `{ "imported": 3, "failed": 1, "errors": [ { "row": 4, "message": "..." } ] }`, where row 1 is the header. A row is skipped as a duplicate (reported in `errors`) when the company already has a record for the same facility, category, year, and month, so uploading the same file twice imports nothing the second time. Manual entry is not checked this way.
+**Activity list.** `GET /activities` takes `page` (default 0) and `size` (1 to 100, default 20) and these optional filters. All of them also apply to `/activities/summary` and `/activities/export`.
 
-**Roles.** ADMIN can do everything. ANALYST can read everything and can create, edit, and upload (CSV) activity records, and can log reduction actions. Deleting activity records, and creating or changing facilities and targets, is ADMIN only.
+| Parameter | Meaning |
+|---|---|
+| `facilityId`, `category`, `year` | The original filters |
+| `scope` | `SCOPE_1`, `SCOPE_2` or `SCOPE_3` |
+| `source` | Entry source: `MANUAL`, `CSV` or `SEED` |
+| `from`, `to` | Period range, inclusive, as `YYYY-MM` |
+| `q` | Case-insensitive text search on the facility name |
+| `createdBy` | User id of whoever logged the record. API only; the page has no control for it yet |
+| `sort` | One of `period`, `facility`, `category`, `scope`, `quantity`, `co2e`, `source`, `created`. Default is newest first. Any other value returns 400 |
+| `dir` | `asc` or `desc` (default `desc`) |
+
+`ActivityDto` also carries `createdByName` (the name of the user who logged the record, or null). `GET /activities/summary` returns the count and total CO2e of everything the filters match, across all pages. `GET /activities/export` returns the same filtered, sorted records as `activities.csv` (it refuses more than 50,000 rows; narrow the filters). `POST /activities/bulk-delete` takes `{ "ids": [...] }`, is ADMIN only, accepts at most 500 ids, and returns `{ "deleted": n }`.
+
+**CSV upload.** `POST /activities/upload` takes a multipart `file` with the header `facilityName,category,quantity,year,month` (any column order, up to 2000 rows and 2 MB). Facilities are matched by name within your company. Each row is saved on its own, so one bad row does not block the others. The response is `{ "imported": 3, "failed": 1, "errors": [ { "row": 4, "message": "..." } ] }`, where row 1 is the header. A row is skipped as a duplicate (reported in `errors`) when the company already has a record for the same facility, category, year, and month, so uploading the same file twice imports nothing the second time. Manual entry is not checked this way. A ready-to-fill template with one example row per category is at [docs/templates/activity-upload-template.csv](docs/templates/activity-upload-template.csv).
+
+**Roles.** ADMIN can do everything. ANALYST can read everything and can create, edit, and upload (CSV) activity records, and can log reduction actions. Deleting activity records (single or bulk), and creating or changing facilities and targets, is ADMIN only.
 
 Errors return one shape:
 
 ```json
 { "timestamp": "2026-11-11T10:00:00Z", "status": 400, "error": "Bad Request", "message": "quantity must be positive", "path": "/api/activities" }
 ```
+
+## Demo data
+
+With `APP_SEED_ENABLED=true`, `seed/DemoDataSeeder` creates the fictional company GreenSteel Industries Ltd (baseline year 2023) with:
+
+- two users: the ADMIN and the ANALYST from the table at the top
+- four facilities: Pune Plant, Ludhiana Plant, Gurugram HQ, Chennai Warehouse
+- one target, "20% by 2027" (baseline 2023, target year 2027, 20% reduction)
+- 874 monthly activity records from January 2023 to October 2026, with source `SEED`
+
+The data is generated by `seed/DemoDataGenerator` as base quantity × seasonality (electricity peaks April to July) × a yearly trend × ±6% noise, using a fixed random seed (`20260101`), so every run produces identical data. Exactly three one-month spikes are injected in 2025 for anomaly detection: Pune Plant diesel in July (3.0x), Ludhiana Plant natural gas in March (3.0x), and Chennai Warehouse electricity in September (2.5x). The seeder is restart safe: if the demo admin already exists it logs a message and does nothing. To reseed, use a fresh database.
+
+Results with the current factors: about 9,710 tCO2e in 2023 and 8,640 tCO2e in 2025, a change of -11.0%. The target is ON_TRACK and the incentive tier is SILVER. These totals follow from the placeholder factors, so they will move when the factors are verified.
 
 ## Tests
 
@@ -221,7 +281,7 @@ cd backend && ./mvnw verify
 cd frontend && npm run build
 ```
 
-Unit tests cover factor selection, target status, and incentive tier logic.
+Backend tests (205 at the last run) cover factor selection, target status, incentive tiers, the activity API and CSV import, the AI services, and the demo data generator. `deploy/smoke.sh <base-url>` is an end-to-end check of a running stack; it passed against `http://localhost:5173` with the seeded data.
 
 ## Deployment
 

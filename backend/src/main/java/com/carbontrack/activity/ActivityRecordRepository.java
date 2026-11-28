@@ -26,6 +26,8 @@ public interface ActivityRecordRepository
             + "from ActivityRecord r where r.companyId = :companyId")
     List<RecordKey> findAllKeys(Long companyId);
 
+    long deleteByCompanyIdAndIdIn(Long companyId, List<Long> ids);
+
     @Query("select min(r.year) from ActivityRecord r where r.companyId = :companyId")
     Integer findMinYear(Long companyId);
 }
