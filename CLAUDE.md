@@ -13,7 +13,7 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 ## Branches
 - `main`: deployable; pushing to it triggers `deploy.yml`.
 - `develop`: integration branch. It now has the backend (Spring Boot) and the frontend (React + TypeScript).
-- `feature/activity-log-seed-ai`: current work branch (log-style activity page, reference data, demo seeder, AI endpoints). Committed; not yet merged into `develop`.
+- `feature/activity-log-seed-ai`: current work branch (log-style activity page, reference data, demo seeder, AI endpoints). Pushed; PR #6 into `develop` is open (not merged).
 - `feature/frontend-prototype`: Saneh's earlier frontend prototype (merged work now lives in `develop`).
 - `ops/aws-deployment`: deployment work. PR into `develop` was opened. It still needs `develop` merged into it before the pipeline can build the real app. Do not commit deployment work directly to `develop`.
 
@@ -63,8 +63,8 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 - [x] Session notes: `claude/session-2026-11-28-activity-log-seed-ai.md`
 - [x] Assistant rate limiter (20 questions per user per hour, HTTP 429) and `OpenAiCompatibleLlmClientTest` (fake provider); 211 backend tests pass
 - [ ] Real LLM key not yet added on the server
-- [ ] Assistant not yet tested against a real provider
-- [ ] Phase 2: demo design
+- [x] Assistant tested locally against Groq (answered with `source: LLM`); not yet on the server
+- [x] Phase 2: demo design: `docs/DEMO.md` (script, reset steps, talking points) and `docs/templates/demo-upload-2026-11.csv` (7 good rows, 1 bad row; checked locally, then the test rows were deleted)
 - [ ] Phase 3: deployment (merge `develop` into `ops/aws-deployment`, GitHub secrets (see above), domain and HTTPS (see above), deploy, live smoke)
 - [ ] Merge this branch and deploy
 - [ ] Verify factor values against CEA and DESNZ editions
