@@ -27,6 +27,8 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 
 - Server access: instance launched without a key pair; Session Manager (browser terminal, `ssm-user`) works via IAM role `carbontrack-ec2-ssm`. User then asked to ALSO have SSH (multi-line paste breaks in Session Manager): add own ed25519 public key (`~/.ssh/carbontrack_ed25519`) to `/home/ubuntu/.ssh/authorized_keys` and open port 22 to My IP only. Keep Session Manager as a backup. Open question: `deploy.yml` currently deploys over SSH using `EC2_SSH_KEY`; decide later between a separate deploy-only key (port 22 open) or switching the deploy step to SSM.
 
+- Planned move to a c7i-flex.large server (build on the server, DuckDNS pointed at its IP): see `deploy/NEW_SERVER_PLAN.md`. Not started.
+
 ## Known conditions
 - `deploy.yml` smoke step uses `https://$EC2_HOST`. It only works once a domain with HTTPS exists. Until then run `bash deploy/smoke.sh http://<elastic-ip>` by hand. **TODO: change the smoke step when the domain is set.**
 - `backend/pom.xml` and `frontend/package.json` now exist on this branch, so the CI jobs in `ci.yml` actually run (they only skip when those files are missing).
