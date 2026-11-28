@@ -99,6 +99,7 @@ export interface Activity {
   factorSource: string
   source: RecordSource
   createdAt: string
+  createdByName?: string | null
 }
 export interface ActivityRequest {
   facilityId: number
@@ -111,8 +112,21 @@ export interface ActivityFilters {
   facilityId?: number
   category?: Category
   year?: number
+  scope?: Scope
+  source?: RecordSource
+  /** Period range, "YYYY-MM". */
+  from?: string
+  to?: string
+  /** Free text matched against the facility name. */
+  q?: string
+  sort?: string
+  dir?: 'asc' | 'desc'
   page?: number
   size?: number
+}
+export interface ActivitySummary {
+  count: number
+  totalCo2eKg: number
 }
 export interface UploadResult {
   imported: number
