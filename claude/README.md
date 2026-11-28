@@ -5,6 +5,7 @@ Working notes from sessions with Claude Code on this project. They record decisi
 | File | Contents |
 |---|---|
 | [session-2026-11-21-aws-setup.md](session-2026-11-21-aws-setup.md) | AWS account, EC2 server, Docker, SSH and the first reachability test |
+| [session-2026-11-28-activity-log-seed-ai.md](session-2026-11-28-activity-log-seed-ai.md) | Log-style Activities page, reference data, demo seeder, AI endpoints, smoke test |
 
 Rules:
 - One file per session, named `session-YYYY-MM-DD-<topic>.md`.
