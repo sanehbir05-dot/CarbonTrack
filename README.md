@@ -140,7 +140,7 @@ The backend has local defaults that match the root `docker-compose.yml`, so noth
 | `JWT_ALLOW_DEV_SECRET` | backend | Local development only. `true` allows the built-in development secret when `JWT_SECRET` is not set. Never set it on a server |
 | `JWT_EXPIRY_MINUTES` | backend | Token lifetime, for example `1440` |
 | `APP_SEED_ENABLED` | backend | `true` creates the demo company on startup. Safe to leave on: it skips when the demo admin already exists |
-| `CORS_ALLOWED_ORIGINS` | backend | Local development only, for example `http://localhost:5173`. Empty by default. Not needed in production, where one origin serves both |
+| `CORS_ALLOWED_ORIGINS` | backend | Allowed browser origin, for example `http://localhost:5173` locally. In production set it to the site URL (`https://carbont.duckdns.org`): the backend does not read `X-Forwarded-Proto`, so without it browser logins get 403. Empty by default |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | backend | Any OpenAI-compatible chat endpoint, used only by the assistant. Base URL without `/chat/completions`. Leave all three blank for rule-based (`RULES`) answers |
 | `VITE_API_BASE_URL` | frontend | API base path, `/api` by default |
 | `VITE_USE_MOCKS` | frontend | `true` serves local mock data |
