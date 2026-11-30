@@ -1,8 +1,27 @@
 # Deploying CarbonTrack on AWS
 
-Target: one EC2 instance (Ubuntu 24.04, t3.small), Docker Compose (`db`, `backend`, `web`), images from GHCR, deployed by GitHub Actions on push to `main`. Estimated cost is about $22-25/month.
+Target: one EC2 instance, Docker Compose (`db`, `backend`, `web`).
 
-**Status (see `CLAUDE.md` and `claude/` for details):** steps 1 to 3 are done and the server answers on port 80 from the internet. GitHub secrets, the domain, HTTPS and the real app are still to do.
+**Status (see `CLAUDE.md` and `claude/` for details):** the app is live at https://carbont.duckdns.org on a **c7i-flex.large** (3.7 GiB RAM, Ubuntu 26.04, Elastic IP `43.204.2.203`). It is **built on the server** from a clone of the repo (see "Update the server" below), HTTPS works (Let's Encrypt), and the AI assistant runs on Groq. The sections below were first written for the original t3.small (`15.252.44.221`, prebuilt GHCR images); where they differ from the current server, "Current server" below wins. Still open: certificate renewal cron job on the new server, GitHub secrets and a `deploy.yml` that fits build-on-server, stopping the old t3.small.
+
+## Current server (c7i-flex, build on the server)
+- Folder `/opt/carbontrack`: the real `.env` (never in git, mode 600) and `repo/` (a clone of this repo on branch `develop`). The old `docker-compose.prod.yml` copy there is no longer used.
+- Session Manager only (no SSH). The shell is plain `sh` as `ssm-user`: use `sudo docker ...`, run `bash` first for `read -s`, never rely on `$USER` (it is `root`), and give multi-line commands as one line. Do not end a `&&` chain with `&` (the whole chain is suspended): background only the final build command.
+- The server also holds a stopped ClassSight stack (another project). Do not delete its containers, images or volumes.
+- `.env` needs `CORS_ALLOWED_ORIGINS=https://carbont.duckdns.org`. The backend does not read `X-Forwarded-Proto`, so without it browser logins return 403 (`smoke.sh` does not catch this: curl sends no `Origin`).
+
+### Update the server
+```bash
+cd /opt/carbontrack/repo && git pull
+nohup sudo docker compose -p carbontrack --env-file /opt/carbontrack/.env -f deploy/docker-compose.prod.yml -f deploy/docker-compose.build.yml up -d --build > /opt/carbontrack/build.log 2>&1 &
+```
+Check with `tail -n 12 /opt/carbontrack/build.log` (done at `Container carbontrack-web-1 Started`), then `bash deploy/smoke.sh https://carbont.duckdns.org` from your machine. Use `-p carbontrack`: the certificate volume is `carbontrack_certbot-certs`.
+
+### Renew the certificate (monthly)
+One line, run once in Session Manager (`sudo crontab -l` to check):
+```bash
+(sudo crontab -l 2>/dev/null; echo '0 4 1 * * cd /opt/carbontrack/repo && C="docker compose -p carbontrack --env-file /opt/carbontrack/.env -f deploy/docker-compose.prod.yml -f deploy/docker-compose.build.yml"; $C stop web; docker run --rm -p 80:80 -v carbontrack_certbot-certs:/etc/letsencrypt certbot/certbot renew >/dev/null 2>&1; $C start web') | sudo crontab -
+```
 
 ## 1. AWS account
 - Turn on MFA for root and use an IAM admin user.
@@ -37,7 +56,7 @@ Target: one EC2 instance (Ubuntu 24.04, t3.small), Docker Compose (`db`, `backen
    ```
    Create the real `.env` on the server with generated secrets (it never leaves the server):
    ```bash
-   printf 'GHCR_OWNER=<github-owner-lowercase>\nDB_USERNAME=carbontrack\nDB_PASSWORD=%s\nJWT_SECRET=%s\nJWT_EXPIRY_MINUTES=1440\nAPP_SEED_ENABLED=true\nJAVA_TOOL_OPTIONS=-Xmx512m\nLLM_BASE_URL=\nLLM_API_KEY=\nLLM_MODEL=\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 48)" > /opt/carbontrack/.env && chmod 600 /opt/carbontrack/.env
+   printf 'GHCR_OWNER=<github-owner-lowercase>\nDB_USERNAME=carbontrack\nDB_PASSWORD=%s\nJWT_SECRET=%s\nJWT_EXPIRY_MINUTES=1440\nAPP_SEED_ENABLED=true\nJAVA_TOOL_OPTIONS=-Xmx512m\nCORS_ALLOWED_ORIGINS=https://carbont.duckdns.org\nLLM_BASE_URL=\nLLM_API_KEY=\nLLM_MODEL=\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 48)" > /opt/carbontrack/.env && chmod 600 /opt/carbontrack/.env
    ```
    Check it (prints names only): `cd /opt/carbontrack && cut -d= -f1 .env && docker compose -f docker-compose.prod.yml config --quiet && echo OK`
 8. Check the server is reachable: run `docker run -d --rm --name hello-web -p 80:80 nginx:1.27-alpine`, open `http://<elastic-ip>`, then `docker stop hello-web`.
@@ -69,7 +88,7 @@ The region (`ap-south-1`) is set in `.github/workflows/deploy.yml`.
 The instance already has the role `carbontrack-ec2-ssm`, so the SSM agent accepts the command. Commands run as root in `/opt/carbontrack`. `EC2_USER` and `EC2_SSH_KEY` are no longer used.
 
 ## 4. Domain and HTTPS
-Domain: `carbont.duckdns.org` (DuckDNS, free). Its A record points at the Elastic IP `15.252.44.221`; check with `dig +short carbont.duckdns.org`. `nginx.conf` is written for this name. To use another name, replace it in `nginx.conf` (4 places) and below.
+Domain: `carbont.duckdns.org` (DuckDNS, free). Its record points at the Elastic IP `43.204.2.203` (the current server; the old t3.small was `15.252.44.221`); check with `dig +short carbont.duckdns.org`. `nginx.conf` is written for this name. To use another name, replace it in `nginx.conf` (4 places) and below.
 
 `nginx.conf` listens on 443 with a certificate, so **the certificate must exist before the first deploy**, or the `web` container will not start. Issue it once, on the server, while port 80 is still free (nothing running on it):
 ```bash
@@ -90,10 +109,10 @@ Note: Let's Encrypt limits how many certificates can be issued per week for a sh
 The assistant works without a key (rule-based answers). To use an LLM, add a provider key. Rules: the key lives only in `/opt/carbontrack/.env` (mode 600). Never put it in git, in GitHub secrets, in a `VITE_` variable, in chat or in a command you paste into a shared terminal log.
 
 1. Create a key in the provider's console (see the README "AI features" section for base URLs) and check the model name on the provider's page. Set a usage cap there if the provider offers one.
-2. Connect: `ssh -i ~/.ssh/carbontrack_ed25519 ubuntu@<elastic-ip>` then `cd /opt/carbontrack`.
-3. Edit the three lines without printing them: `nano .env`. Fill `LLM_BASE_URL=` (no `/chat/completions`), `LLM_API_KEY=` and `LLM_MODEL=`, with no quotes and no spaces. Save with Ctrl+O, Enter, Ctrl+X.
+2. Connect: on the current server open Session Manager (type `bash` first); on the old one `ssh -i ~/.ssh/carbontrack_ed25519 ubuntu@<elastic-ip>`. Then `cd /opt/carbontrack`.
+3. Edit the three lines without printing them. In Session Manager: `read -rsp "Groq key: " K && echo && read -rp "Model name: " M && sed -i -e "s|^LLM_BASE_URL=.*|LLM_BASE_URL=https://api.groq.com/openai/v1|" -e "s|^LLM_API_KEY=.*|LLM_API_KEY=$K|" -e "s|^LLM_MODEL=.*|LLM_MODEL=$M|" .env && unset K M`. Or by hand with `nano .env`. Fill `LLM_BASE_URL=` (no `/chat/completions`), `LLM_API_KEY=` and `LLM_MODEL=`, with no quotes and no spaces. Save with Ctrl+O, Enter, Ctrl+X.
 4. Check the file without showing values: `cut -d= -f1 .env` (names only) and `stat -c %a .env` (should print 600). If it is not 600, run `chmod 600 .env`.
-5. Apply it: `docker compose -f docker-compose.prod.yml up -d backend`. This recreates the backend with the new environment. `docker compose restart` does **not** re-read `.env`. Never run `docker compose down -v`.
+5. Apply it: `sudo docker compose -p carbontrack --env-file /opt/carbontrack/.env -f repo/deploy/docker-compose.prod.yml -f repo/deploy/docker-compose.build.yml up -d backend` (on the old server: `docker compose -f docker-compose.prod.yml up -d backend`). This recreates the backend with the new environment. `docker compose restart` does **not** re-read `.env`. Never run `docker compose down -v`.
 6. Verify: open the AI Insights page, ask a question, and look for the tag "Answered by LLM". Then run `docker compose -f docker-compose.prod.yml logs --tail=50 backend`. A line starting "LLM call failed, using the rule-based answer" means the key, model name or base URL is wrong (the line shows the HTTP status, never the key). The page then shows "Rule-based answer".
 7. Remove the key (back to rule-based answers): empty the three lines in `.env` (or delete the key value and keep the names), then run the command in step 5 again. Revoke the key in the provider's console if it may have leaked.
 

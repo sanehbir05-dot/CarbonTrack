@@ -5,7 +5,7 @@ A carbon emission tracking platform for Indian companies. A company logs monthly
 It follows the GHG Protocol: Scope 1 (direct fuel use), Scope 2 (purchased electricity), Scope 3 (travel, freight, waste).
 
 **Live demo:** `<add the deployed link here>`
-**API docs (Swagger):** `<live link>/swagger-ui.html`
+**API docs (Swagger):** https://carbont.duckdns.org/swagger-ui.html
 
 | Demo login | Email | Password | Role |
 |---|---|---|---|
@@ -285,19 +285,20 @@ Backend tests (205 at the last run) cover factor selection, target status, incen
 
 ## Deployment
 
-The app runs on one AWS EC2 instance (Mumbai, `ap-south-1`) as a Docker Compose stack with three services: `db`, `backend`, and `web` (Nginx with the React build). Only `web` is public, on ports 80 and 443. Postgres and the backend are reachable only inside the Docker network.
+The app is live at **https://carbont.duckdns.org**. It runs on one AWS EC2 instance (c7i-flex.large, Mumbai, `ap-south-1`, Elastic IP `43.204.2.203`) as a Docker Compose stack with three services: `db`, `backend`, and `web` (Nginx with the React build). Only `web` is public, on ports 80 and 443. Postgres and the backend are reachable only inside the Docker network.
 
 The full server setup, HTTPS steps and operations notes are in [deploy/README.md](deploy/README.md). Session notes and decisions are in [claude/](claude/).
 
+**How it is deployed today:** the server builds the images itself from a clone of this repo (branch `develop`, in `/opt/carbontrack/repo`), using `deploy/docker-compose.prod.yml` plus `deploy/docker-compose.build.yml`. To update it: `git pull`, then rebuild (commands in [deploy/README.md](deploy/README.md), "Update the server"). The AI assistant runs against Groq (key only in the server `.env`).
+
 **CI/CD with GitHub Actions**
 - `ci.yml` runs on every pull request: backend `mvn verify` and frontend build.
-- `deploy.yml` runs on every push to `main`: it builds both images, pushes them to GHCR, pulls them on the server, restarts the stack, and runs `deploy/smoke.sh`.
+- `deploy.yml` runs on every push to `main`: it builds both images, pushes them to GHCR, pulls them on the server, restarts the stack, and runs `deploy/smoke.sh`. **It has not been adapted to the build-on-server setup yet** (it still expects prebuilt GHCR images and the old instance); until then the manual steps below apply.
 
-**Manual deploy on the server**
+**Manual deploy on the server** (build on the server)
 ```bash
-cd /opt/carbontrack
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d
+cd /opt/carbontrack/repo && git pull
+sudo docker compose -p carbontrack --env-file /opt/carbontrack/.env -f deploy/docker-compose.prod.yml -f deploy/docker-compose.build.yml up -d --build
 ```
 
 Database changes go through new Flyway migrations. Never edit a migration that has already run.
@@ -307,7 +308,7 @@ Database changes go through new Flyway migrations. Never edit a migration that h
 - PDF sustainability report in a BRSR-style layout
 - Simulated IoT meter feed
 - Demo data scaled to a listed company's publicly disclosed BRSR totals
-- HTTPS with a custom domain
+- A custom domain (HTTPS already works on the free `carbont.duckdns.org` name)
 
 ## Team
 

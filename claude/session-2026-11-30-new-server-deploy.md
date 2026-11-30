@@ -17,12 +17,18 @@ CarbonTrack runs at https://carbont.duckdns.org (server `43.204.2.203`). `deploy
 - A `cd ... && ... || echo` chain printed "ports free" although the `cd` had failed. Do not use `||` echo as a success check.
 - `docker` needs `sudo` for `ssm-user`.
 
+## Later the same session (1 Dec)
+- **Browser login returned 403 "Invalid CORS request"** while `smoke.sh` passed (curl sends no `Origin`). Cause: the backend does not use `X-Forwarded-Proto`, so behind Nginx it sees `http://` while the browser sends `https://`. Fix: pass `CORS_ALLOWED_ORIGINS` through `docker-compose.prod.yml` and set it to `https://carbont.duckdns.org` in the server `.env`. README line corrected (it said the variable was not needed in production).
+- Committed everything and merged PR #7 into `develop`; the server clone was switched to `develop` and rebuilt.
+- Mistakes worth remembering: ending a `&&` chain with `&` suspended the whole chain ("Stopped (tty output)"); an `rm` meant for a hand-placed file deleted the now-tracked `docker-compose.build.yml` (restored with `git checkout`).
+- Groq key added on the server in `.env` (never shown or committed). Login plus `POST /api/ai/assistant` returned `source: LLM`.
+- Confirmed `43.204.2.203` is an Elastic IP, so DuckDNS needs no change if the instance restarts.
+
 ## Not done
 - [ ] Monthly certificate renewal cron job (paths differ from `deploy/README.md`: use the two-file compose command from `CLAUDE.md`).
-- [ ] Add the Groq key (`deploy/README.md`, "Add the AI key on the server").
 - [ ] `deploy.yml` and the GitHub secrets still assume the old instance and prebuilt GHCR images.
-- [ ] Stop the old t3.small, release or keep its Elastic IP. Consider an Elastic IP for the new server (the public IP changes if it is stopped, and DuckDNS would need updating).
-- [ ] Commit `deploy/docker-compose.build.yml` and these notes (nothing committed this session).
+- [ ] Set a usage cap in the Groq console.
+- [ ] Stop the old t3.small, release or keep its Elastic IP. The new server's `43.204.2.203` is already an Elastic IP (confirmed 2026-12-01), so DuckDNS needs no change.
 
 ## Rules to keep
 - Never run `docker compose down -v`. Do not delete ClassSight's volumes.

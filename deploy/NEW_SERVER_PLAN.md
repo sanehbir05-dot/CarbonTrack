@@ -1,6 +1,6 @@
 # Plan: move the deployment to the c7i-flex.large server
 
-Status: **done on 2026-11-30 up to step 4** (stack built, running, smoke test passed). Still open: renewal cron job, section 5 clean-up. The old t3.small server (`15.252.44.221`) only runs the Nginx hello-world test.
+Status: **done on 2026-11-30** (stack built, running, smoke test passed, browser login fixed with `CORS_ALLOWED_ORIGINS`, Groq key added, server now pulls `develop`). Still open: renewal cron job, section 5 clean-up. Differences from the plan below: branch `develop` (after PR #7), the clone is in `/opt/carbontrack/repo`, and `deploy/docker-compose.build.yml` is committed. The old t3.small server (`15.252.44.221`) only runs the Nginx hello-world test.
 
 ## Why
 - The t3.small has 1.9 GB RAM, too little to build the backend (Maven) and web (Node) images on it.
