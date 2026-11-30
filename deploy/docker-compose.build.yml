@@ -1,0 +1,14 @@
+# Build the images on the server instead of pulling them from GHCR.
+# Use together with the prod file, from the repo clone:
+#   docker compose -p carbontrack --env-file /opt/carbontrack/.env \
+#     -f deploy/docker-compose.prod.yml -f deploy/docker-compose.build.yml up -d --build
+services:
+  backend:
+    image: carbontrack-backend:local
+    build:
+      context: ../backend
+  web:
+    image: carbontrack-web:local
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile

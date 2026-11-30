@@ -27,7 +27,7 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 
 - Server access: instance launched without a key pair; Session Manager (browser terminal, `ssm-user`) works via IAM role `carbontrack-ec2-ssm`. User then asked to ALSO have SSH (multi-line paste breaks in Session Manager): add own ed25519 public key (`~/.ssh/carbontrack_ed25519`) to `/home/ubuntu/.ssh/authorized_keys` and open port 22 to My IP only. Keep Session Manager as a backup. Open question: `deploy.yml` currently deploys over SSH using `EC2_SSH_KEY`; decide later between a separate deploy-only key (port 22 open) or switching the deploy step to SSM.
 
-- Planned move to a c7i-flex.large server (build on the server, DuckDNS pointed at its IP): see `deploy/NEW_SERVER_PLAN.md`. Not started.
+- **Moved (2026-11-30) to a c7i-flex.large server** (3.7 GiB RAM, Ubuntu 26.04, `43.204.2.203`, Session Manager only, images built on the server from `/opt/carbontrack/repo`, branch `ops/aws-deployment`). Compose: `docker compose -p carbontrack --env-file /opt/carbontrack/.env -f deploy/docker-compose.prod.yml -f deploy/docker-compose.build.yml up -d --build` (run `sudo`, from the repo folder). Plan and steps: `deploy/NEW_SERVER_PLAN.md`. The server also holds a stopped ClassSight stack (another project, `/home/ubuntu/ClassSight/deployment`, containers and volumes kept); do not delete it. In Session Manager `$USER` is `root`, so use `ssm-user` or `id -un`.
 
 ## Known conditions
 - `deploy.yml` smoke step uses `https://$EC2_HOST`. It only works once a domain with HTTPS exists. Until then run `bash deploy/smoke.sh http://<elastic-ip>` by hand. **TODO: change the smoke step when the domain is set.**
@@ -52,11 +52,13 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 - [ ] GitHub secrets added
 - Note: Claude can run server commands over SSH from the local shell (key is loaded in the Mac ssh-agent via `ssh-add --apple-use-keychain`). SSH from this shell occasionally times out; retry once. Never print `.env` values.
 - [x] Hello-world: temporary Nginx on port 80 reachable from the internet at http://15.252.44.221 (test container removed afterwards; security group ports 80/443 verified)
-- [ ] Domain registered in Route 53, A record set
-- [ ] HTTPS (certbot, 443 block in nginx.conf), smoke step updated
+- [x] Domain: `carbont.duckdns.org` (DuckDNS) points at `43.204.2.203`
+- [x] HTTPS: Let's Encrypt certificate issued 2026-11-30 (expires 2027-02-28)
+- [ ] Monthly certificate renewal cron job on the new server
+- [ ] Smoke step in `deploy.yml` still deploys via SSM to the old instance id; update for the new server
 - [x] Session notes folder `claude/` created, READMEs updated
 - [x] PR `ops/aws-deployment` into `develop` opened (see GitHub; do not merge without the user's go-ahead)
-- [ ] Real backend and frontend merged and deployed
+- [x] Real app built and running on the new server; `deploy/smoke.sh https://carbont.duckdns.org` passed (2026-11-30)
 
 ### Activity log, seed data and AI (branch `feature/activity-log-seed-ai`)
 - [x] Phase 0: log-style Activities page (filters, sorting, totals, detail view, CSV export, bulk delete) plus the matching API
@@ -96,7 +98,7 @@ Per-session notes live in `claude/` (index: `claude/README.md`). Read the latest
 
 ## Values to fill in as we learn them (no secrets here)
 - AWS region: ap-south-1 (Mumbai)
-- Elastic IP: 15.252.44.221
-- Instance: t3.small (1.9 GiB RAM confirmed)
-- Domain: _not chosen_
+- Public IP (current server): 43.204.2.203 (no Elastic IP yet; it changes if the instance is stopped). Old t3.small Elastic IP: 15.252.44.221
+- Instance: c7i-flex.large (3.7 GiB RAM). Old t3.small still exists; stop it when done.
+- Domain: carbont.duckdns.org
 - GitHub repo: sanehbir05-dot/CarbonTrack

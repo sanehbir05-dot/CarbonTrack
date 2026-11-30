@@ -1,6 +1,6 @@
 # Plan: move the deployment to the c7i-flex.large server
 
-Status: **planned, not started.** Nothing in this plan has been run. The current t3.small server (`15.252.44.221`) still only runs the Nginx hello-world test.
+Status: **done on 2026-11-30 up to step 4** (stack built, running, smoke test passed). Still open: renewal cron job, section 5 clean-up. The old t3.small server (`15.252.44.221`) only runs the Nginx hello-world test.
 
 ## Why
 - The t3.small has 1.9 GB RAM, too little to build the backend (Maven) and web (Node) images on it.
