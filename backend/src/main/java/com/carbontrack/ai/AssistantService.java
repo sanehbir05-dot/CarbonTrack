@@ -6,7 +6,12 @@ import com.carbontrack.incentive.IncentiveService;
 import com.carbontrack.incentive.dto.IncentiveStatus;
 import com.carbontrack.target.TargetService;
 import com.carbontrack.target.dto.TargetDto;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +23,8 @@ public class AssistantService {
 
     static final String SYSTEM_PROMPT = "You are a carbon-accounting assistant. Answer only from the company data "
             + "provided. Give practical reduction steps. Say so when the data is not enough. Keep it under 150 words.";
+    private static final Pattern YEAR = Pattern.compile("(?<!\\d)20\\d{2}(?!\\d)");
+    private static final int MAX_YEARS = 3;
     private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
 
     private final DashboardService dashboard;
@@ -36,20 +43,61 @@ public class AssistantService {
     }
 
     public AssistantAnswer ask(Long companyId, String question) {
-        DashboardSummary summary = dashboard.summary(companyId, null);
+        List<Integer> available = dashboard.years(companyId);
+        List<Integer> asked = yearsIn(question);
+        List<Integer> use = asked.stream().filter(available::contains).limit(MAX_YEARS).toList();
+        if (use.isEmpty()) {
+            use = Collections.singletonList(pickYear(available));
+        }
         List<TargetDto> targetList = targets.list(companyId);
-        IncentiveStatus incentive = incentives.status(companyId, null);
-        List<Anomaly> flagged = anomalies.anomalies(companyId, summary.year());
 
-        String context = context(summary, targetList, incentive, flagged);
+        StringBuilder context = new StringBuilder();
+        List<Integer> missing = asked.stream().filter(y -> !available.contains(y)).toList();
+        if (!missing.isEmpty()) {
+            context.append("No data exists for ").append(missing).append(". ");
+        }
+        DashboardSummary firstSummary = null;
+        IncentiveStatus firstIncentive = null;
+        List<Anomaly> firstFlagged = null;
+        for (Integer year : use) {
+            DashboardSummary summary = dashboard.summary(companyId, year);
+            IncentiveStatus incentive = incentives.status(companyId, year);
+            List<Anomaly> flagged = anomalies.anomalies(companyId, summary.year());
+            context.append(context(summary, targetList, incentive, flagged)).append('\n');
+            if (firstSummary == null) {
+                firstSummary = summary;
+                firstIncentive = incentive;
+                firstFlagged = flagged;
+            }
+        }
+
         if (llm.isConfigured()) {
             try {
-                return new AssistantAnswer(llm.ask(SYSTEM_PROMPT, context, question), "LLM");
+                return new AssistantAnswer(llm.ask(SYSTEM_PROMPT, context.toString().trim(), question), "LLM");
             } catch (RuntimeException e) {
                 log.warn("LLM call failed, using the rule-based answer: {}", e.getMessage());
             }
         }
-        return new AssistantAnswer(rules(summary, targetList, incentive, flagged), "RULES");
+        return new AssistantAnswer(rules(firstSummary, targetList, firstIncentive, firstFlagged), "RULES");
+    }
+
+    /** Years written in the question, such as 2026, in the order they appear and without repeats. */
+    static List<Integer> yearsIn(String question) {
+        Matcher m = YEAR.matcher(question);
+        Set<Integer> years = new LinkedHashSet<>();
+        while (m.find()) {
+            years.add(Integer.parseInt(m.group()));
+        }
+        return List.copyOf(years);
+    }
+
+    /** Same rule as the web app: the last full year if it has data, otherwise the latest year with data. */
+    static Integer pickYear(List<Integer> years) {
+        if (years.isEmpty()) {
+            return null;
+        }
+        int lastFullYear = DashboardService.defaultYear();
+        return years.contains(lastFullYear) ? lastFullYear : Collections.max(years);
     }
 
     static String context(DashboardSummary s, List<TargetDto> targets, IncentiveStatus i, List<Anomaly> flagged) {

@@ -38,6 +38,67 @@ class AssistantServiceTest {
     }
 
     @Test
+    void picksTheLastFullYearWhenItHasData() {
+        int lastFull = DashboardService.defaultYear();
+        assertEquals(lastFull, AssistantService.pickYear(List.of(lastFull - 1, lastFull, lastFull + 1)));
+    }
+
+    @Test
+    void picksTheLatestYearWithDataWhenTheLastFullYearIsEmpty() {
+        int lastFull = DashboardService.defaultYear();
+        assertEquals(lastFull + 1, AssistantService.pickYear(List.of(lastFull + 1)));
+        assertEquals(lastFull - 2, AssistantService.pickYear(List.of(lastFull - 3, lastFull - 2)));
+    }
+
+    @Test
+    void picksNothingWhenThereIsNoData() {
+        assertEquals(null, AssistantService.pickYear(List.of()));
+    }
+
+    @Test
+    void asksForTheYearThatHasData() {
+        int year = DashboardService.defaultYear() + 1;
+        when(dashboard.years(1L)).thenReturn(List.of(year));
+        when(dashboard.summary(1L, year)).thenReturn(new DashboardSummary(year, new BigDecimal("1000"),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, Category.DIESEL, "HQ"));
+        when(targets.list(1L)).thenReturn(List.of());
+        when(incentives.status(1L, year)).thenReturn(new IncentiveStatus(year, null, BigDecimal.ONE, BigDecimal.ONE,
+                BigDecimal.TEN, Tier.SILVER, 0, "b", null));
+        when(anomalies.anomalies(1L, year)).thenReturn(List.of());
+        when(llm.isConfigured()).thenReturn(false);
+
+        assertTrue(service.ask(1L, "Status?").answer().contains("HQ"));
+    }
+
+    @Test
+    void answersFromTheYearNamedInTheQuestion() {
+        when(dashboard.years(1L)).thenReturn(List.of(2025, 2026));
+        when(targets.list(1L)).thenReturn(List.of());
+        for (int y : new int[] {2025, 2026}) {
+            when(dashboard.summary(1L, y)).thenReturn(new DashboardSummary(y, new BigDecimal("1000"),
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, Category.DIESEL, "HQ"));
+            when(incentives.status(1L, y)).thenReturn(new IncentiveStatus(y, null, BigDecimal.ONE, BigDecimal.ONE,
+                    BigDecimal.TEN, Tier.SILVER, 0, "b", null));
+            when(anomalies.anomalies(1L, y)).thenReturn(List.of());
+        }
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.ask(any(), any(), any())).thenReturn("ok");
+
+        service.ask(1L, "Compare 2025 and 2026 please. Also 2030?");
+
+        org.mockito.ArgumentCaptor<String> ctx = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(llm).ask(any(), ctx.capture(), any());
+        assertTrue(ctx.getValue().contains("Year 2025") && ctx.getValue().contains("Year 2026"));
+        assertTrue(ctx.getValue().contains("No data exists for [2030]"));
+    }
+
+    @Test
+    void readsYearsFromText() {
+        assertEquals(List.of(2026, 2025), AssistantService.yearsIn("In 2026 vs 2025, and 2026 again; ID 120261"));
+        assertEquals(List.of(), AssistantService.yearsIn("no year here"));
+    }
+
+    @Test
     void withoutAnApiKeyAnswersFromRules() {
         givenData();
         when(llm.isConfigured()).thenReturn(false);
